@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import CopyLink from './CopyLink.jsx';
+import Itinerary from './Itinerary.jsx';
 import Results from './Results.jsx';
 import { request } from './api.js';
 
@@ -219,6 +220,7 @@ export default function Poll({ initial, token, organizerRoute }) {
       {feedback.error && <p className="notice error" role="alert">{feedback.error}</p>}
       {feedback.message && <p className="notice" role="status">{feedback.message}</p>}
       {!open && <Results results={results} organizer={organizer} busy={busy} onResolveTie={resolveTie} />}
+      <Itinerary tripId={trip.tripId} token={token} status={trip.status} winnerId={trip.winnerId} />
       <div className="poll-grid">
         <section className="panel">
           <h2>Destinations</h2>

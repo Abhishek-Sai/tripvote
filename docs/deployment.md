@@ -24,6 +24,14 @@ with the function, so the API verifies the database certificate in production.
    | --- | --- | --- |
    | `DATABASE_URL` | Supabase transaction pooler string (port 6543), same format as `server/.env` | Production, Preview |
    | `DATABASE_POOL_MAX` | `2` | Production, Preview |
+   | `SUPABASE_URL` | `https://<project-ref>.supabase.co` | Production, Preview |
+   | `SUPABASE_ANON_KEY` | Project Settings → API Keys → anon (public) key | Production, Preview |
+   | `SUPABASE_JWT_SECRET` | Project Settings → JWT Keys → Legacy JWT secret, marked **Sensitive** | Production, Preview |
+
+   The three `SUPABASE_` variables turn on live itinerary updates through
+   Supabase Realtime (FR-17). The API sends the URL and the anon key to the
+   browser; the JWT secret never leaves the server. Without them, the
+   itinerary checks for changes every 2 seconds instead.
 
    `NODE_ENV=production` is set by Vercel, so the API refuses to start without
    certificate verification. Do not add `VITE_API_BASE_URL` or any Supabase key
@@ -55,4 +63,4 @@ certificate` means the certificate was not bundled.
   different `DATABASE_URL`. Use the development Supabase project for both
   until there is a separate production project.
 - Run the database migrations against the project's database before deploying
-  code that needs them: `npx supabase db push --linked`.
+  code that needs them: `npx supabase db push --remote`.

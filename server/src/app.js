@@ -2,6 +2,7 @@ const cors = require('cors');
 const express = require('express');
 const { ApiError } = require('./lib/errors');
 const { healthRouter } = require('./routes/health');
+const { itineraryRouter } = require('./routes/itinerary');
 const { pollRouter } = require('./routes/poll');
 const { tripsRouter } = require('./routes/trips');
 
@@ -17,6 +18,7 @@ function createApp({ db = null } = {}) {
   if (db) {
     app.use('/api/trips', tripsRouter(db));
     app.use('/api/trips', pollRouter(db));
+    app.use('/api/trips', itineraryRouter(db));
   } else {
     app.use('/api', (req, res) => {
       res.status(503).json({ error: { code: 'db_unavailable', message: 'Database is not configured' } });
