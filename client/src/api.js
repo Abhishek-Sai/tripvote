@@ -27,6 +27,7 @@ export async function request(path, { method = 'GET', body, token, organizer, si
     error.status = response.status;
     error.code = data?.error?.code;
     error.existingDestinationId = data?.error?.existingDestinationId;
+    error.current = data?.error?.current; // the stored item after a version conflict
     throw error;
   }
   return data;
