@@ -25,10 +25,11 @@ function pollHelpers(api) {
         get: (p) => withToken(api().get(path(p))),
         post: (p) => withToken(api().post(path(p))),
         put: (p) => withToken(api().put(path(p))),
+        patch: (p) => withToken(api().patch(path(p))),
         delete: (p) => withToken(api().delete(path(p))),
       };
     }
-    return { tripId, as };
+    return { tripId, as, tokens };
   }
 
   async function addDestination(person, name, note) {
