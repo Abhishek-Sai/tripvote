@@ -1,5 +1,7 @@
 # TripVote
 
+https://tripvote-project.vercel.app/
+
 A web app that helps small groups choose a trip destination by ranked-choice
 vote, then plan the trip in a shared itinerary. MSCS 2101, Group 3.
 
