@@ -298,7 +298,7 @@ describe('Realtime token (SEC-11)', () => {
     expect(res.body).toMatchObject({
       url: 'https://example.supabase.co',
       apiKey: 'public-anon-key',
-      topic: `trip:${tripId}`,
+      topic: expect.stringMatching(new RegExp(`^trip:${tripId}:[0-9a-f-]{36}$`)),
     });
     const claims = JSON.parse(Buffer.from(res.body.token.split('.')[1], 'base64url').toString());
     expect(claims.trip_id).toBe(tripId);

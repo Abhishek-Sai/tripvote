@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import CopyLink from './CopyLink.jsx';
 import Itinerary from './Itinerary.jsx';
 import Results from './Results.jsx';
-import { request } from './api.js';
+import MemberControls from './MemberControls.jsx';
+import { request, writeSession } from './api.js';
 
 // How often an open page checks for other members' changes. The SRS asks for
 // Realtime only on the itinerary (FR-17); the poll page polls instead.
@@ -14,6 +15,7 @@ export default function Poll({ initial, token, organizerRoute }) {
   const [feedback, setFeedback] = useState({});
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState(null);
+  const [accessLost, setAccessLost] = useState(false);
   // Counts this page's own saves, so a background check that started before a
   // save cannot overwrite the newer state with an older one.
   const writes = useRef(0);
@@ -74,8 +76,12 @@ export default function Poll({ initial, token, organizerRoute }) {
       if (document.hidden) return;
       try {
         await refresh({ background: true });
-      } catch {
-        // A missed check is retried on the next tick; Refresh shows errors.
+      } catch (error) {
+        if (error.status === 401) {
+          writeSession(path.slice(1), null);
+          setAccessLost(true);
+        }
+        // Transient network failures are retried on the next tick.
       }
     }
     const timer = setInterval(check, POLL_INTERVAL_MS);
@@ -202,6 +208,12 @@ export default function Poll({ initial, token, organizerRoute }) {
     }
   }
 
+  if (accessLost) return <section className="panel narrow">
+    <h1>Trip access ended</h1>
+    <p role="alert">This trip was deleted or your membership was removed.</p>
+    <a href="/">Return home</a>
+  </section>;
+
   return (
     <div className="workspace">
       <section className="trip-header">
@@ -302,6 +314,7 @@ export default function Poll({ initial, token, organizerRoute }) {
       {organizer && (
         <section className="panel organizer-panel">
           <h2>Organizer controls</h2>
+          <MemberControls tripId={trip.tripId} tripName={trip.name} token={token} onChange={() => refresh()} />
           <CopyLink label="Member invite" path={'/trip/' + trip.tripId} />
           <CopyLink label="Private organizer link" path={'/trip/' + trip.tripId + '/organizer#' + token} />
           {open

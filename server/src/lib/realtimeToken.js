@@ -8,7 +8,7 @@ const base64url = (value) => Buffer.from(value).toString('base64url');
 
 // Signs a Supabase-compatible JWT (HS256) for one member of one trip. The
 // Realtime policy on realtime.messages only lets it read 'trip:<trip_id>' (SEC-11).
-function signRealtimeToken({ secret, tripId, memberId, now = Date.now() }) {
+function signRealtimeToken({ secret, tripId, memberId, epoch, now = Date.now() }) {
   const issuedAt = Math.floor(now / 1000);
   const header = { alg: 'HS256', typ: 'JWT' };
   const payload = {
@@ -16,6 +16,7 @@ function signRealtimeToken({ secret, tripId, memberId, now = Date.now() }) {
     aud: 'authenticated',
     sub: memberId,
     trip_id: tripId,
+    epoch,
     iat: issuedAt,
     exp: issuedAt + TOKEN_TTL_SECONDS,
   };

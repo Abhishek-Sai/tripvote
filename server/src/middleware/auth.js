@@ -1,6 +1,7 @@
 const { ApiError } = require('../lib/errors');
 const { hashToken } = require('../lib/tokens');
 const { isUuid } = require('../lib/validate');
+const { enforceWriteLimit } = require('./writeLimit');
 
 const invalidToken = () =>
   new ApiError(401, 'invalid_token', 'Missing, invalid or revoked member token');
@@ -26,6 +27,7 @@ function requireMember(db) {
       displayName: rows[0].display_name,
       isOrganizer: rows[0].organizer_flag,
     };
+    await enforceWriteLimit(db, req, res);
     next();
   };
 }

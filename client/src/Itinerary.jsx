@@ -46,12 +46,13 @@ export default function Itinerary({ tripId, token, status, winnerId }) {
     return () => { current = false; };
   }, [path, token, status, winnerId]);
 
+  if (connection === 'revoked') return <p className="notice error" role="alert">Your access to this itinerary has ended.</p>;
   if (!view) return null;
   // Nothing to show until a winner is decided, unless items were kept from before a reopen.
   if (!view.editable && view.items.length === 0) return null;
 
   const offline = connection === 'offline';
-  const canEdit = view.editable && !offline && !busy;
+  const canEdit = view.editable && connection === 'live' && !busy;
 
   async function save(action, message) {
     setBusy(true);

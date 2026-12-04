@@ -2,7 +2,8 @@ const { Router } = require('express');
 const { ApiError } = require('../lib/errors');
 const { generateToken, hashToken } = require('../lib/tokens');
 const { isUuid, optionalFutureDeadline, requiredText } = require('../lib/validate');
-const { requireMember } = require('../middleware/auth');
+const { requireMember, requireOrganizer } = require('../middleware/auth');
+const { closeAndCount } = require('../lib/pollResults');
 const { deadlineParam } = require('../middleware/deadline');
 
 const MAX_MEMBERS = 20; // FR-04
@@ -134,6 +135,40 @@ function tripsRouter(db) {
       },
       me: req.member,
     });
+  });
+
+  // Organizer-only roster: names and roles, never tokens or voting status.
+  router.get('/:tripId/members', requireMember(db), requireOrganizer, async (req, res) => {
+    const { rows } = await db.query(
+      'select member_id, display_name, organizer_flag from members where trip_id=$1 order by joined_at, member_id',
+      [req.params.tripId],
+    );
+    res.json({ members: rows.map(formatMember) });
+  });
+
+  router.delete('/:tripId/members/:memberId', requireMember(db), requireOrganizer, async (req, res) => {
+    const { tripId, memberId } = req.params;
+    if (!isUuid(memberId)) throw new ApiError(404, 'member_not_found', 'That member is not in this trip.');
+    await db.transaction(async (tx) => {
+      // Serializes removal with joining, voting, closing and itinerary writes.
+      const { rows: trips } = await tx.query('select status from trips where trip_id=$1 for update', [tripId]);
+      if (!trips.length) throw tripNotFound();
+      const { rows } = await tx.query('select organizer_flag from members where trip_id=$1 and member_id=$2', [tripId, memberId]);
+      if (!rows.length) throw new ApiError(404, 'member_not_found', 'That member is not in this trip.');
+      if (rows[0].organizer_flag) throw new ApiError(409, 'organizer_removal', 'The organizer cannot be removed. Delete the trip instead.');
+      // CASCADE drops the ballot and limiter; authored destinations/items remain.
+      await tx.query('delete from members where trip_id=$1 and member_id=$2', [tripId, memberId]);
+      await tx.query('update trips set realtime_epoch=gen_random_uuid() where trip_id=$1', [tripId]);
+      // Do not leave a published winner inconsistent with the remaining ballots.
+      if (trips[0].status !== 'open') await closeAndCount(tx, tripId);
+    });
+    res.status(204).end();
+  });
+
+  router.delete('/:tripId', requireMember(db), requireOrganizer, async (req, res) => {
+    const { rowCount } = await db.query('delete from trips where trip_id=$1', [req.params.tripId]);
+    if (!rowCount) throw tripNotFound();
+    res.status(204).end();
   });
 
   return router;
