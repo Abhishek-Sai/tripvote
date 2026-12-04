@@ -9,6 +9,7 @@ describe('signRealtimeToken (SEC-11)', () => {
     secret: 'test-secret',
     tripId: 'trip-1',
     memberId: 'member-1',
+    epoch: 'epoch-1',
     now,
   });
   const [header, payload, signature] = token.split('.');
@@ -20,6 +21,7 @@ describe('signRealtimeToken (SEC-11)', () => {
       aud: 'authenticated',
       sub: 'member-1',
       trip_id: 'trip-1',
+      epoch: 'epoch-1',
       iat: now / 1000,
       exp: now / 1000 + TOKEN_TTL_SECONDS,
     });

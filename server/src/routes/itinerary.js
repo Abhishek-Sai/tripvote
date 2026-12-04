@@ -192,15 +192,23 @@ function itineraryRouter(db) {
 
   // SEC-11: a short-lived token that lets this member listen to their own
   // trip's itinerary channel, and nothing else. Asking again renews it.
-  router.get('/:tripId/realtime', member, (req, res) => {
+  router.get('/:tripId/realtime', member, async (req, res) => {
     const config = realtimeConfig();
     if (!config) {
       throw new ApiError(503, 'realtime_unavailable', 'Live updates are not configured on this server.');
     }
+    // Re-check membership here: removal may have committed after middleware.
+    const { rows } = await db.query(
+      'select t.realtime_epoch from trips t join members m on m.trip_id=t.trip_id where t.trip_id=$1 and m.member_id=$2',
+      [req.params.tripId, req.member.memberId],
+    );
+    if (!rows.length) throw new ApiError(401, 'invalid_token', 'Your access to this trip has ended.');
+    const epoch = rows[0].realtime_epoch;
     const { token, expiresAt } = signRealtimeToken({
       secret: config.secret,
       tripId: req.params.tripId,
       memberId: req.member.memberId,
+      epoch,
     });
     res.set('Cache-Control', 'no-store');
     res.json({
@@ -209,7 +217,7 @@ function itineraryRouter(db) {
       apiKey: config.anonKey,
       token,
       expiresAt,
-      topic: `trip:${req.params.tripId}`,
+      topic: `trip:${req.params.tripId}:${epoch}`,
     });
   });
 

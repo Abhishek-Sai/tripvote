@@ -14,8 +14,10 @@
     "dev:client": "npm run dev -w client",
     "dev:server": "npm run dev -w server",
     "build": "npm run build -w client",
-    "test": "npm test -w server",
-    "lint": "eslint ."
+    "test": "npm test -w server && npm run test:client",
+    "lint": "eslint .",
+    "demo:server": "node scripts/demo.js",
+    "test:client": "node --experimental-vm-modules --test client/tests/*.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

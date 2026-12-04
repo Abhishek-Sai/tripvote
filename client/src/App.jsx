@@ -100,7 +100,7 @@ function Home({ initialError = '' }) {
             <label>Trip name<input name="name" placeholder="Weekend on the coast" maxLength={80} required /></label>
             <label>Your display name<input name="organizerName" placeholder="Alex" maxLength={30} required /></label>
             <label>Voting deadline <small>Optional</small><input name="deadline" type="datetime-local" aria-describedby="deadline-help" /></label>
-            <p className="hint" id="deadline-help">Uses your local time. The organizer closes voting manually in this version.</p>
+            <p className="hint" id="deadline-help">Uses your local time. Voting closes on the first server request after the deadline.</p>
             <button className="primary full" disabled={busy}>{busy ? 'Creating trip…' : 'Create trip'} <span aria-hidden="true">→</span></button>
           </form>
         )}

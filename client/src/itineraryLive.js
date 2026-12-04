@@ -1,117 +1,93 @@
 import { RealtimeClient } from '@supabase/realtime-js';
 import { request } from './api.js';
 
-// How often to check for changes when Realtime is not configured on the server.
-// Two seconds keeps updates inside FR-17's three-second target.
-const FALLBACK_POLL_MS = 2000;
-
-// Keeps the itinerary in sync with other members (FR-17, FR-18, NFR-08).
-//
-// With Realtime configured, the API issues a short-lived token that only
-// opens this trip's private channel (SEC-11), and changes arrive within a
-// second. Without it, the itinerary is fetched every two seconds.
-//
-// Calls onStatus('connecting' | 'live' | 'offline'), reload() whenever a fresh
-// copy is needed (on connect and on every reconnect), and onChange(message)
-// for each change broadcast by the database. Returns a function that stops it.
+// Membership changes rotate the private topic. Recheck every two seconds so
+// remaining members move to the new topic, with a full snapshot before editing.
+// Removed clients never receive future broadcasts on their abandoned topic.
 export function connectItinerary({ tripId, token, reload, onChange, onStatus }) {
   const path = '/' + tripId;
   let stopped = false;
+  let revoked = false;
   let client = null;
-  let timer = null;
+  let topic = null;
+  let generation = 0;
+  let checking = false;
 
-  const setStatus = (status) => {
-    if (!stopped) onStatus(status);
-  };
-
-  // Fetch the latest copy before allowing edits again (NFR-08).
+  function setStatus(status) { if (!stopped) onStatus(status); }
+  function disconnect() {
+    generation += 1;
+    if (client) client.disconnect();
+    client = null;
+    topic = null;
+  }
+  function revoke() {
+    revoked = true;
+    disconnect();
+    setStatus('revoked');
+  }
   async function resync() {
+    const current = generation;
+    setStatus('connecting');
     try {
       await reload();
-      setStatus(navigator.onLine === false ? 'offline' : 'live');
-    } catch {
-      setStatus('offline');
+      if (current === generation) setStatus(navigator.onLine === false ? 'offline' : 'live');
+    } catch (error) {
+      if (error.status === 401) revoke();
+      else if (current === generation) setStatus('offline');
     }
   }
 
-  function startPolling() {
-    resync();
-    timer = setInterval(() => {
-      if (!document.hidden) resync();
-    }, FALLBACK_POLL_MS);
-  }
-
-  async function startRealtime() {
-    let config;
+  async function check() {
+    if (stopped || revoked || checking || document.hidden) return;
+    checking = true;
     try {
-      config = await request(path + '/realtime', { token });
+      const config = await request(path + '/realtime', { token });
+      if (stopped || revoked) return;
+      if (topic === config.topic && client) return;
+      disconnect();
+      topic = config.topic;
+      const current = generation;
+      setStatus('connecting');
+      client = new RealtimeClient(config.url.replace(/\/+$/, '') + '/realtime/v1', {
+        params: { apikey: config.apiKey },
+        accessToken: async () => (await request(path + '/realtime', { token })).token,
+      });
+      await client.setAuth(config.token);
+      if (stopped || current !== generation) return;
+      client.channel(config.topic, { config: { private: true } })
+        .on('broadcast', { event: 'itinerary' }, ({ payload }) => {
+          if (!stopped && current === generation) onChange(payload);
+        })
+        .subscribe((status) => {
+          if (stopped || current !== generation) return;
+          if (status === 'SUBSCRIBED') resync();
+          else setStatus('offline');
+        });
+      // Also usable while the websocket is connecting; fetch current API data.
+      await resync();
     } catch (error) {
       if (stopped) return;
-      if (error.status === 503) startPolling(); // Realtime not set up on this server
-      else {
-        setStatus('offline');
-        timer = setTimeout(startRealtime, 5000);
-      }
-      return;
-    }
-    if (stopped) return;
-
-    let firstToken = config.token;
-    client = new RealtimeClient(config.url.replace(/\/+$/, '') + '/realtime/v1', {
-      params: { apikey: config.apiKey },
-      // Asked again on reconnect and before the token expires. A removed member
-      // gets 401 here and stops receiving changes (FR-32).
-      accessToken: async () => {
-        if (firstToken) {
-          const value = firstToken;
-          firstToken = null;
-          return value;
-        }
-        return (await request(path + '/realtime', { token })).token;
-      },
-    });
-
-    // Load the token before joining: otherwise the first join goes out with only
-    // the public key, is refused, and succeeds on a retry seconds later.
-    try {
-      await client.setAuth();
-    } catch {
-      setStatus('offline');
-    }
-    if (stopped) {
-      client.disconnect();
-      return;
-    }
-
-    client
-      .channel(config.topic, { config: { private: true } })
-      .on('broadcast', { event: 'itinerary' }, ({ payload }) => {
-        if (!stopped) onChange(payload);
-      })
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') resync();
-        else setStatus(status === 'CLOSED' && stopped ? 'live' : 'offline');
-      });
+      if (error.status === 401) revoke();
+      else if (error.status === 503) { disconnect(); await resync(); }
+      else { disconnect(); setStatus('offline'); }
+    } finally { checking = false; }
   }
 
-  // FR-18: the browser going offline disables editing straight away.
-  const goOffline = () => setStatus('offline');
-  const goOnline = () => {
-    setStatus('connecting');
-    resync();
-  };
+  const goOffline = () => { disconnect(); setStatus('offline'); };
+  const goOnline = () => { if (!revoked) check(); };
+  const onVisible = () => { if (!document.hidden) check(); };
   window.addEventListener('offline', goOffline);
   window.addEventListener('online', goOnline);
-
+  document.addEventListener('visibilitychange', onVisible);
   setStatus(navigator.onLine === false ? 'offline' : 'connecting');
-  startRealtime();
-
+  check();
+  const timer = setInterval(check, 2000);
   return () => {
     stopped = true;
     clearInterval(timer);
-    clearTimeout(timer);
+    disconnect();
     window.removeEventListener('offline', goOffline);
     window.removeEventListener('online', goOnline);
-    if (client) client.removeAllChannels().finally(() => client.disconnect());
+    document.removeEventListener('visibilitychange', onVisible);
   };
 }
